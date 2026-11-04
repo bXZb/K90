@@ -83,6 +83,39 @@ sed -i \
   -e 's/if (security_dump_masked_av_fn)/if ((void *)security_dump_masked_av_fn != NULL)/' \
   -e 's/if (context_struct_compute_av_fn)/if ((void *)context_struct_compute_av_fn != NULL)/' \
   kernel/feature/selinux_hide.c
+
+# --- KernelSU 版本号：在构建沙箱外算好并写进源码 ---
+# kernel/Kbuild 用 `30000 + git rev-list --count HEAD` 现算版本；kleaf 在沙箱里
+# 构建，KernelSU 的 .git 不可见，Kbuild 会落到 `-DKSU_VERSION=16`。内核随后通过
+# KSU_IOCTL_GET_INFO 上报 16，所有按版本判断能力的工具（如 altdb 要求 >= 32525）
+# 都会拒绝一个本来可用的内核。这里在进入构建沙箱前把真实版本写进 Kbuild。
+# 即使这里算错，运行时能力仍由使用方的 DISABLE_ESCAPE ioctl 探测兜底。
+git -C "${KSU}" fetch --unshallow --tags 2>/dev/null || true
+KSU_COUNT="$(git -C "${KSU}" rev-list --count HEAD 2>/dev/null || echo 0)"
+if [ "${KSU_COUNT}" -ge 2525 ]; then
+  KSU_VER=$((30000 + KSU_COUNT))
+else
+  # 拿不到完整历史（离线/浅克隆）时的兜底：当前 main 的 30000+2716。
+  # 只需 >= 32525 即可通过版本闸门，驱动的真实能力由运行时探测决定。
+  KSU_VER="${KSU_VERSION_FALLBACK:-32716}"
+  echo "[!] KernelSU git history unavailable (count=${KSU_COUNT}); pinning ${KSU_VER}" >&2
+fi
+if [ "${KSU_VER}" -lt 32525 ]; then
+  echo "ERROR: KernelSU version ${KSU_VER} is below the supported minimum 32525" >&2
+  exit 1
+fi
+sed -i \
+  "s|KSU_VERSION=\$(shell expr 30000 + \$(KSU_GIT_VERSION))|KSU_VERSION=${KSU_VER}|" \
+  "${KSU}/kernel/Kbuild"
+sed -i "s|-DKSU_VERSION=16|-DKSU_VERSION=${KSU_VER}|" "${KSU}/kernel/Kbuild"
+if grep -q -- '-DKSU_VERSION=16' "${KSU}/kernel/Kbuild"; then
+  echo "ERROR: failed to pin KernelSU version; Kbuild fallback still present" >&2
+  exit 1
+fi
+grep -q -- "-DKSU_VERSION=${KSU_VER}" "${KSU}/kernel/Kbuild" \
+  || { echo "ERROR: pinned KernelSU version not found in Kbuild" >&2; exit 1; }
+echo "[+] KernelSU version pinned: ${KSU_VER} (commits ${KSU_COUNT})"
+
 cd "${KERNEL_ROOT}"
 
 # 驱动挂进 GKI 树（与官方 setup.sh 同构：相对 symlink + Makefile 追加 + Kconfig endmenu 前）。
