@@ -5,8 +5,7 @@
 
 已验证产物：`out/aosp-release/boot.img`（未压缩 Image）  
 已验证启动：`fastboot boot boot.img`（`boot-lz4.img` 在 annibale 上不能引导）  
-已验证 `uname -r`：`6.6.77-android15-8-4k`  
-真机日志（当时在编译机上）：`/home/admin/log3/`
+已验证 `uname -r`：`6.6.77-android15-8-4k`
 
 构建以 GitHub 仓库 + Actions 为准。不要把 `gki/`、`out/`、`third_party/` 提交进仓库。
 
@@ -24,7 +23,7 @@
 | Android | 16（SDK 36） |
 | 页大小 | **4K**。不要编 `kernel_aarch64_16k` |
 
-目标：AOSP GKI **6.6.77**（官方同代）+ 内置官方 KernelSU + SUSFS + Droidspaces 容器配置 + `RFKILL=y` + ShirkNeko **默认 release** 对齐项。无 KPM（官方 KernelSU 没有 KPM，也不需要 kptools/kpimg）。
+目标：AOSP GKI **6.6.77**（官方同代）+ 内置官方 KernelSU + SUSFS + Droidspaces 容器配置 + `RFKILL=y` + 默认 release 对齐项。无 KPM（官方 KernelSU 没有 KPM，也不需要 kptools/kpimg）。
 
 不要：网上通用 GKI zip、16K、Xiaomi OSS 当主构建、ZRAM LZ4KD、BBG、默认 BBR、一加补丁、刷我们编的 `system_dlkm*.img`。
 
@@ -39,7 +38,7 @@
 | 该 tag 的 commit | `4a507830d890`（和官方 uname 里的 hash 一致） |
 | 内核版本 | `6.6.77` |
 | KernelSU | `https://github.com/tiann/KernelSU`。默认**联动解析**：checkout 到 susfs 最新 sync 提交消息里的 tiann commit（10_ 与驱动按构造对齐）。`KSU_TAG` / `KSU_COMMIT` / CI `ksu_tag` 可手动指定。已验证配对：`v3.3.1 ↔ bd7d199a` |
-| SUSFS | 上游 `https://gitlab.com/simonpunk/susfs4ksu.git` 分支 **`gki-android15-6.6`**（GitHub 镜像 `https://github.com/Ante0/susfs4ksu.git`，可用 `SUSFS_REPO` 覆盖）。默认跟随 HEAD；`SUSFS_COMMIT` / CI 输入可 pin。`10_` 打进官方驱动打开 SUSFS 菜单 |
+| SUSFS | 上游 `https://gitlab.com/simonpunk/susfs4ksu.git` 分支 **`gki-android15-6.6`**。默认跟随 HEAD；`SUSFS_COMMIT` / CI 输入可 pin。`10_` 打进官方驱动打开 SUSFS 菜单 |
 | 构建目标 | 在 `gki/` 下：`tools/bazel run --lto=thin //common:kernel_aarch64_dist` |
 | 并行 | 4 核约 15GB 内存用 `BUILD_JOBS=3`，thin LTO 大约 1–2 小时 |
 
@@ -139,7 +138,7 @@ scripts/build.sh pack
 | `scripts/steps/05-build.sh` | 在 `gki/` 里 `tools/bazel run --lto=thin //common:kernel_aarch64_dist`，输出到 `AOSP_DIST` | 不 merge fragment（由 `config` 做） |
 | `scripts/steps/06-pack.sh` | WildKernels AK3 + 未压缩 `Image` + `packaging/anykernel.sh.in` 模板 | 不打 KPM（官方 KernelSU 无此功能） |
 | `scripts/lib/common.sh` | 路径、日志、`out/build.env` 读写、GitHub env/summary | — |
-| `scripts/lib/patches.sh` / `susfs.sh` / `packaging.sh` | 统一 patch、susfs checkout、产物命名 | — |
+| `scripts/lib/patches.sh` / `susfs.sh` | 统一 patch、susfs checkout | — |
 | `scripts/lib/defconfig.py` / `strip_protected_exports.py` / `hide_stuff.py` | Python 辅助：合并配置、去 protected exports、hide_stuff 移植 | — |
 | `scripts/lint.sh` | `bash -n`、`py_compile`，有 shellcheck 时一并跑 | — |
 
@@ -168,14 +167,14 @@ scripts/build.sh pack
 编进去之后，开机日志里官方 ko 报 `exports duplicate symbol rfkill_alloc (owned by kernel)` 是正常的，不要再去装分区那份。
 
 **SUSFS 靠 `10_` 打开**  
-susfs4ksu 以官方 KernelSU 为基准维护：`10_enable_susfs_for_ksu.patch` 打进驱动后，官方 Kconfig 才有 `CONFIG_KSU_SUSFS*` 菜单；`50_` 的 GKI 代码靠 `CONFIG_KSU_SUSFS` 打开。联动解析保证 10_ 与驱动同代（susfs 的 sync 提交消息自带 tiann commit）。注意：50_ 现按官方 KernelSU 的符号接线，**别把它配其他 KernelSU 变体**（`my_setprocattr` 等符号只在官方 v3.x 有；旧 SukiSU 实验分支 2026-10-21 踩过）。
+susfs4ksu 以官方 KernelSU 为基准维护：`10_enable_susfs_for_ksu.patch` 打进驱动后，官方 Kconfig 才有 `CONFIG_KSU_SUSFS*` 菜单；`50_` 的 GKI 代码靠 `CONFIG_KSU_SUSFS` 打开。联动解析保证 10_ 与驱动同代（susfs 的 sync 提交消息自带 tiann commit）。注意：50_ 现按官方 KernelSU 的符号接线，**别把它配其他 KernelSU 变体**（`my_setprocattr` 等符号只在官方 v3.x 有）。
 
 **关掉 check_defconfig**  
 改了 `gki_defconfig` 以后，`gki/common/build.config.gki` 必须是 `POST_DEFCONFIG_CMDS=""`。`config` 会写。
 
-**ShirkNeko 默认 release 对齐（`config` 做的）**
+**默认 release 对齐（`config` 做的）**
 hide_stuff、TTL/HL、去掉 `-maybe-dirty`、去掉 `kernel_aarch64` 的 `protected_exports_list`。  
-他们默认 **不开** 的我们也不开：ZRAM LZ4KD、BBG、`CONFIG_DEFAULT_BBR=y`、一加补丁。  
+默认 **不开** 的我们也不开：ZRAM LZ4KD、BBG、`CONFIG_DEFAULT_BBR=y`、一加补丁。
 官方 GKI 里已经有 `CONFIG_TCP_CONG_BBR=y`，默认拥塞算法保持 cubic。  
 `AUTO_ADD_SUS_*`、`TRY_UMOUNT`、`SUS_SU` 等键在 builtin Kconfig 里不存在，写了会被静默忽略——defconfig 里只保留真实生效的键（2026-09 起已清理）。
 
@@ -183,7 +182,7 @@ hide_stuff、TTL/HL、去掉 `-maybe-dirty`、去掉 `kernel_aarch64` 的 `prote
 `69_hide_stuff.patch` 基于旧 `task_mmu.c`，和现有 SUSFS 冲突。`scripts/lib/hide_stuff.py` 是移植版：maps 里藏 `lineage` / `jit-zygote-cache`。
 
 **Droidspaces kABI**
-`SYSVIPC`/`IPC_NS`/`POSIX_MQUEUE` 会移动 `task_struct` 中段（`sysvsem`/`sysvshm`），vendor 模块 CRC 失配直接 bootloop（K90 真机 6 轮二分 + Droidspaces-OSS 文档双重实证）。`configs/patches/sysvipc-kabi-6_7_8.patch` 把两字段挪进 `ANDROID_KABI` 预留位 6/7+8，布局不变；slot 不匹配时换同目录其他编号变体。`CFS_BANDWIDTH`/`CGROUP_PIDS` 改约四千符号 CRC、无补丁可救，**保持禁用**（放弃 `--cpus`/`--pids-limit`）。另需在管理器里关掉 SUSFS 的 "hide sus mounts for all processes"，否则容器起不来。
+`SYSVIPC`/`IPC_NS`/`POSIX_MQUEUE` 会移动 `task_struct` 中段（`sysvsem`/`sysvshm`），vendor 模块 CRC 失配直接 bootloop（K90 真机 6 轮二分 + Droidspaces-OSS 文档双重实证）。`configs/patches/sysvipc-kabi-6_7_8.patch` 把两字段挪进 `ANDROID_KABI` 预留位 6/7+8，布局不变。`CFS_BANDWIDTH`/`CGROUP_PIDS` 改约四千符号 CRC、无补丁可救，**保持禁用**（放弃 `--cpus`/`--pids-limit`）。另需在管理器里关掉 SUSFS 的 "hide sus mounts for all processes"，否则容器起不来。
 
 **不要刷 system_dlkm**  
 厂商模块继续用机子上的 `vendor_dlkm`。
@@ -203,14 +202,6 @@ out/KernelSU-<KSU_TAG>-annibale-aosp-6.6.77-4k-SUSFS-REL-AnyKernel3.zip
 ```
 
 `<KSU_TAG>` 为解析出的 KernelSU tag；联动模式下若 commit 恰为 tag 则用 tag 名，否则用短 SHA。
-
-不要和这些历史目录搞混（均已弃用）：
-
-| 目录 | 状态 |
-|---|---|
-| `out/aosp`、`out/aosp-nosusfs` | 早期无 SUSFS |
-| `out/aosp-susfs` | 有 SUSFS，仍是 `RFKILL=m`，WiFi/蓝牙坏 |
-| `out/aosp-rfkill` | WiFi/蓝牙已好，还没有 hide_stuff / 去 dirty |
 
 ---
 
@@ -257,9 +248,9 @@ getprop debug.device.bluetooth_state  # 1
 
 有：6.6.77 4K 同代 GKI、内置官方 KernelSU、SUSFS（`SUS_PATH=n`，无 `SUS_SU` 此键）、`RFKILL` 内置、hide_stuff、TTL/HL、BBR 编进内核但默认 cubic、uname 无 dirty、去掉 protected exports、Droidspaces 容器配置。
 
-本分支追加 **Droidspaces 容器配置**（对照 Droidspaces-OSS 官方 GKI 文档，键在 `configs/defconfig.d/30-droidspaces.config`）：PID_NS / SYSVIPC / IPC_NS（必需）、DEVTMPFS（--hw-access）、POSIX_MQUEUE / MACVLAN / IP6_NF_NAT / IP6_NF_TARGET_MASQUERADE / USER_NS（容器与网络增强）。
+Droidspaces 容器配置（对照 Droidspaces-OSS 官方 GKI 文档，键在 `configs/defconfig.d/30-droidspaces.config`）：PID_NS / SYSVIPC / IPC_NS（必需）、DEVTMPFS（--hw-access）、POSIX_MQUEUE / MACVLAN / IP6_NF_NAT / IP6_NF_TARGET_MASQUERADE / USER_NS（容器与网络增强）。
 
-**关键：`SYSVIPC` 系会移动 task_struct ABI（sysvsem/sysvshm），vendor 模块 CRC 失配直接 bootloop**。解法 = `configs/patches/sysvipc-kabi-6_7_8.patch`（`susfs` 步骤自动应用：两字段挪进 ANDROID_KABI 预留位，布局不变）；slot 不匹配时换同目录其他编号变体。`CFS_BANDWIDTH`/`CGROUP_PIDS` 改约四千符号 CRC、无补丁可救，**保持禁用**（放弃 --cpus/--pids-limit）。另需在管理器里关掉 SUSFS 的 "hide sus mounts for all processes"，否则容器起不来。
+**关键：`SYSVIPC` 系会移动 task_struct ABI（sysvsem/sysvshm），vendor 模块 CRC 失配直接 bootloop**。解法 = `configs/patches/sysvipc-kabi-6_7_8.patch`（`susfs` 步骤自动应用：两字段挪进 ANDROID_KABI 预留位，布局不变）。`CFS_BANDWIDTH`/`CGROUP_PIDS` 改约四千符号 CRC、无补丁可救，**保持禁用**（放弃 --cpus/--pids-limit）。另需在管理器里关掉 SUSFS 的 "hide sus mounts for all processes"，否则容器起不来。
 
 没有：KPM（官方 KernelSU 无此功能）、ZRAM 魔改、BBG、默认 BBR、一加补丁、小米未开源 DTS/驱动。
 

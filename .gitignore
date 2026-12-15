@@ -1,7 +1,7 @@
 /gki/
-/xiaomi/
 /out/
 /third_party/
+/logs/
 *.rej
 __pycache__/
 *.pyc

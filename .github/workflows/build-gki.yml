@@ -31,7 +31,7 @@ on:
         type: string
         default: ""
       susfs_commit:
-        description: "susfs commit（例：bd7d199a）。留空 = 自动跟随/自动配对"
+        description: "susfs commit（完整或短 SHA）。留空 = 自动跟随/自动配对"
         type: string
         default: ""
       create_release:

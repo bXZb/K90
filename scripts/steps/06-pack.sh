@@ -2,8 +2,6 @@
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$(dirname "$0")/../lib/common.sh"
-# shellcheck source=../lib/packaging.sh
-. "${LIBS_DIR}/packaging.sh"
 LOG_TAG="pack"
 
 load_build_env
@@ -20,11 +18,21 @@ TEMPLATE="${ROOT}/packaging/anykernel.sh.in"
 [[ -f "${DIST}/Image" ]] || die "built Image not found at ${DIST}/Image; run 'scripts/build.sh build' first"
 [[ -f "${TEMPLATE}" ]] || die "missing AnyKernel template: ${TEMPLATE}"
 
+zip_prefix() {
+  local tag="${KSU_TAG:-}"
+  if [[ -z "${tag}" && -d "${KERNEL_ROOT}/KernelSU/.git" ]]; then
+    tag="$(git -C "${KERNEL_ROOT}/KernelSU" describe --tags --exact-match HEAD 2>/dev/null || true)"
+  fi
+  tag="${tag:-tag}"
+  tag="${tag//\//-}"
+  printf 'KernelSU-%s' "${tag}"
+}
+
 KVER="$(awk '/^VERSION =/{v=$3} /^PATCHLEVEL =/{p=$3} /^SUBLEVEL =/{s=$3} END{print v"."p"."s}' \
   "${KERNEL_ROOT}/Makefile")"
-ZIP_PREFIX="$(ksu_zip_prefix)"
-VER="${KVER}+$(ksu_kernel_ver_extra)+${CHANNEL}"
-ZIP_NAME="${AK3_ZIP_NAME:-${ZIP_PREFIX}-annibale-aosp-${KVER}-4k-$(ksu_zip_susfs_mark)${CHANNEL}-AnyKernel3.zip}"
+ZIP_PREFIX="$(zip_prefix)"
+VER="${KVER}+SUSFS+RFKILL+${CHANNEL}"
+ZIP_NAME="${AK3_ZIP_NAME:-${ZIP_PREFIX}-annibale-aosp-${KVER}-4k-SUSFS-${CHANNEL}-AnyKernel3.zip}"
 KERNEL_STRING="KernelSU GKI ${VER} 4k for REDMI K90 (annibale)"
 
 # WildKernels/AnyKernel3 gki-2.0: zip carries the uncompressed Image only.
