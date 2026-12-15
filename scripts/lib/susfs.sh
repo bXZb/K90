@@ -8,8 +8,9 @@ fi
 K90_SUSFS_LOADED=1
 
 ensure_susfs_checkout() {
-  local ref="${SUSFS_REF_FINAL:-HEAD}"
+  local ref="${SUSFS_REF_FINAL:-}"
   require_cmd git
+  [[ -n "${ref}" && "${ref}" != "HEAD" ]] || die "SUSFS_REF_FINAL is not pinned; run 'scripts/build.sh plan' first"
 
   if [[ ! -d "${SUSFS_DIR}/.git" ]]; then
     rm -rf "${SUSFS_DIR}"
@@ -25,14 +26,7 @@ ensure_susfs_checkout() {
     fi
   fi
 
-  if [[ -n "${ref}" && "${ref}" != "HEAD" ]]; then
-    checkout_commit_flexible "${SUSFS_DIR}" "${ref}" "${SUSFS_BRANCH}" \
-      || die "failed to fetch susfs commit ${ref}"
-    log "susfs4ksu pinned @ $(git -C "${SUSFS_DIR}" rev-parse --short HEAD)"
-  else
-    git -C "${SUSFS_DIR}" fetch --quiet --depth=1 origin "${SUSFS_BRANCH}" \
-      || die "failed to fetch susfs branch ${SUSFS_BRANCH}"
-    git -C "${SUSFS_DIR}" checkout -q -B "${SUSFS_BRANCH}" FETCH_HEAD
-    log "susfs4ksu HEAD @ $(git -C "${SUSFS_DIR}" rev-parse --short HEAD)"
-  fi
+  checkout_commit_flexible "${SUSFS_DIR}" "${ref}" "${SUSFS_BRANCH}" \
+    || die "failed to fetch susfs commit ${ref}"
+  log "susfs4ksu pinned @ $(git -C "${SUSFS_DIR}" rev-parse --short HEAD)"
 }

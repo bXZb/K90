@@ -26,12 +26,12 @@ on:
         description: "bazel --jobs（auto = 按 CPU/内存估算）"
         type: string
         default: auto
-      ksu_tag:
-        description: "KernelSU 版本（例：v3.3.1）。留空 = 自动跟随上游"
+      susfs_ref:
+        description: "SUSFS commit/tag/branch（完整或短 SHA）。留空 = 官方分支 HEAD"
         type: string
         default: ""
-      susfs_commit:
-        description: "susfs commit（完整或短 SHA）。留空 = 自动跟随/自动配对"
+      ksu_ref:
+        description: "KernelSU tag/commit。留空 = 跟随 SUSFS 声明的 sync 点"
         type: string
         default: ""
       create_release:
@@ -81,8 +81,8 @@ jobs:
     env:
       LTO: ${{ github.event.inputs.lto || 'thin' }}
       BUILD_JOBS: ${{ github.event.inputs.jobs || 'auto' }}
-      KSU_TAG: ${{ github.event.inputs.ksu_tag || '' }}
-      SUSFS_COMMIT: ${{ github.event.inputs.susfs_commit || '' }}
+      KSU_REF: ${{ github.event.inputs.ksu_ref || '' }}
+      SUSFS_REF: ${{ github.event.inputs.susfs_ref || '' }}
 
     steps:
       - name: Checkout seed

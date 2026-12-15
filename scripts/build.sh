@@ -19,8 +19,8 @@ Commands:
   all                      plan -> sync -> kernelsu -> susfs -> config -> build -> pack
   lint                     Syntax-check shell and Python scripts
 
-Env overrides: KSU_TAG, KSU_COMMIT, SUSFS_COMMIT, KSU_REPO, SUSFS_REPO,
-  SUSFS_BRANCH, LTO, BUILD_JOBS, AOSP_DIST, SYNC_JOBS, SCMVERSION_SUFFIX
+Env overrides: KSU_REF, SUSFS_REF, KSU_REPO, SUSFS_REPO, SUSFS_BRANCH,
+  LTO, BUILD_JOBS, AOSP_DIST, SYNC_JOBS, SCMVERSION_SUFFIX
 EOF
 }
 

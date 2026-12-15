@@ -37,14 +37,23 @@
 | common tag | `android15-6.6-2025-03_r15` |
 | 该 tag 的 commit | `4a507830d890`（和官方 uname 里的 hash 一致） |
 | 内核版本 | `6.6.77` |
-| KernelSU | `https://github.com/tiann/KernelSU`。默认**联动解析**：checkout 到 susfs 最新 sync 提交消息里的 tiann commit（10_ 与驱动按构造对齐）。`KSU_TAG` / `KSU_COMMIT` / CI `ksu_tag` 可手动指定。已验证配对：`v3.3.1 ↔ bd7d199a` |
-| SUSFS | 上游 `https://gitlab.com/simonpunk/susfs4ksu.git` 分支 **`gki-android15-6.6`**。默认跟随 HEAD；`SUSFS_COMMIT` / CI 输入可 pin。`10_` 打进官方驱动打开 SUSFS 菜单 |
+| KernelSU | `https://github.com/tiann/KernelSU`。默认取 SUSFS 当前提交 sync 消息里声明的 tiann commit（10_ 与驱动按构造对齐）；`KSU_REF` / CI `ksu_ref` 可手动指定 tag/commit |
+| SUSFS | 上游 `https://gitlab.com/simonpunk/susfs4ksu.git` 分支 **`gki-android15-6.6`**。留空跟随分支 HEAD；`SUSFS_REF` / CI `susfs_ref` 可 pin commit/tag/分支。`10_` 打进官方驱动打开 SUSFS 菜单 |
 | 构建目标 | 在 `gki/` 下：`tools/bazel run --lto=thin //common:kernel_aarch64_dist` |
 | 并行 | 4 核约 15GB 内存用 `BUILD_JOBS=3`，thin LTO 大约 1–2 小时 |
 
 `repo init -b android15-6.6-2025-03` 会失败：那是 tag 不是 branch。`scripts/steps/01-sync.sh` 已按「先 branch 再 pin tag」写好。
 
-上游两侧都在动。默认联动解析自动对齐（susfs HEAD + 其 sync 点的 KSU），无需手动跟；手动 pin 任一侧时**要自己保证两侧配套**（susfs sync 点变了，旧 KSU pin 就可能对不上）。构建日志会打印两侧解析结果（`KernelSU ref` / `susfs`）。
+上游两侧都在动。默认解析：SUSFS 分支 HEAD → 它的 sync 提交声明的 tiann commit，无需手动跟。也可以单独固定一侧：填 `SUSFS_REF` 时 KernelSU 仍取该 SUSFS 提交声明的 sync 点；填 `KSU_REF` 时强制覆盖 KernelSU。两侧都手动指定时需自己保证配套。构建日志会打印两侧解析结果（`KernelSU ref` / `susfs`）。
+
+版本输入只有两个（本地环境变量大写，CI 输入小写）：
+
+| `SUSFS_REF` / `susfs_ref` | `KSU_REF` / `ksu_ref` | 结果 |
+|---|---|---|
+| 空 | 空 | SUSFS 分支 HEAD + 它声明的最新 sync 点（默认） |
+| 填 | 空 | 固定 SUSFS，KernelSU 自动取该 SUSFS 提交的 sync 点 |
+| 空 | 填 | 固定 KernelSU，SUSFS 跟随 HEAD |
+| 填 | 填 | 两侧手动固定 |
 
 ---
 
@@ -110,7 +119,7 @@ scripts/build.sh pack
 | `git -C gki/common log -1 --oneline` | 以 `4a507830d` 开头（工作区可以是脏的） |
 | `awk '/^VERSION\|^PATCHLEVEL\|^SUBLEVEL/' gki/common/Makefile` | 6 / 6 / 77 |
 | `gki/common/drivers/kernelsu` | 存在 |
-| `gki/common/KernelSU` 检出状态 | detached（官方 tag 或 `KSU_COMMIT`），`git -C gki/common/KernelSU describe --tags` 应报 `v3.x.x`（非 tag 提交则为短 SHA） |
+| `gki/common/KernelSU` 检出状态 | detached（官方 tag 或 `KSU_REF`），`git -C gki/common/KernelSU describe --tags` 应报 `v3.x.x`（非 tag 提交则为短 SHA） |
 | `gki/common/include/linux/susfs.h` | 存在 |
 | `grep ^CONFIG_RFKILL= gki/common/arch/arm64/configs/gki_defconfig` | `CONFIG_RFKILL=y` |
 | `grep rfkill.ko gki/common/modules.bzl` | **没有**输出 |
@@ -129,7 +138,7 @@ scripts/build.sh pack
 
 | 脚本 | 做什么 | 不会做 |
 |---|---|---|
-| `scripts/lib/versions.sh`（`plan`） | 解析 KernelSU/SUSFS 最终 ref，写入 `out/build.env`；CI 输出构建计划摘要 | 不克隆源码树 |
+| `scripts/lib/versions.sh`（`plan`） | 解析 SUSFS ref（默认分支 HEAD）和 KernelSU ref（默认取 SUSFS sync 提交，或 `KSU_REF` 覆盖），写入 `out/build.env`；CI 输出构建计划摘要 | 不克隆源码树 |
 | `scripts/steps/00-deps.sh` | `apt-get` 装 git/repo/编译依赖；需要 **root** | 不装 bazel（用 `gki/tools/bazel`） |
 | `scripts/steps/01-sync.sh` | `repo init` 分支 `common-android15-6.6`，sync，再把 `common` detach 到 tag `android15-6.6-2025-03_r15` | **会重置 common** |
 | `scripts/steps/02-kernelsu.sh` | 克隆/reset 官方 KernelSU、写死 `KSU_VERSION`、打 `10_`（含旧版 `-Werror` fixup）、驱动挂接 | 不打 `50_`、不合并 defconfig |
@@ -167,7 +176,7 @@ scripts/build.sh pack
 编进去之后，开机日志里官方 ko 报 `exports duplicate symbol rfkill_alloc (owned by kernel)` 是正常的，不要再去装分区那份。
 
 **SUSFS 靠 `10_` 打开**  
-susfs4ksu 以官方 KernelSU 为基准维护：`10_enable_susfs_for_ksu.patch` 打进驱动后，官方 Kconfig 才有 `CONFIG_KSU_SUSFS*` 菜单；`50_` 的 GKI 代码靠 `CONFIG_KSU_SUSFS` 打开。联动解析保证 10_ 与驱动同代（susfs 的 sync 提交消息自带 tiann commit）。注意：50_ 现按官方 KernelSU 的符号接线，**别把它配其他 KernelSU 变体**（`my_setprocattr` 等符号只在官方 v3.x 有）。
+susfs4ksu 以官方 KernelSU 为基准维护：`10_enable_susfs_for_ksu.patch` 打进驱动后，官方 Kconfig 才有 `CONFIG_KSU_SUSFS*` 菜单；`50_` 的 GKI 代码靠 `CONFIG_KSU_SUSFS` 打开。默认解析保证 10_ 与驱动同代（susfs 的 sync 提交消息自带 tiann commit）。注意：50_ 现按官方 KernelSU 的符号接线，**别把它配其他 KernelSU 变体**（`my_setprocattr` 等符号只在官方 v3.x 有）。
 
 **关掉 check_defconfig**  
 改了 `gki_defconfig` 以后，`gki/common/build.config.gki` 必须是 `POST_DEFCONFIG_CMDS=""`。`config` 会写。
@@ -201,7 +210,7 @@ out/aosp-release/Image.lz4
 out/KernelSU-<KSU_TAG>-annibale-aosp-6.6.77-4k-SUSFS-REL-AnyKernel3.zip
 ```
 
-`<KSU_TAG>` 为解析出的 KernelSU tag；联动模式下若 commit 恰为 tag 则用 tag 名，否则用短 SHA。
+`<KSU_TAG>` 为解析出的 KernelSU tag；commit 恰为 tag 时用 tag 名，否则用短 SHA。
 
 ---
 

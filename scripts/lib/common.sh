@@ -99,7 +99,7 @@ checkout_commit_flexible() {
 export_build_env_to_github() {
   [[ -n "${GITHUB_ENV:-}" ]] || return 0
   local key value
-  for key in KSU_REF_FINAL KSU_TAG SUSFS_REF_FINAL KSU_RESOLVE_MODE; do
+  for key in KSU_REF_FINAL SUSFS_REF_FINAL; do
     value="${!key:-}"
     github_append_env "${key}=${value}"
   done
@@ -111,7 +111,7 @@ write_github_summary() {
     echo "### 构建计划"
     echo "| 组件 | 值 |"
     echo "|---|---|"
-    echo "| KernelSU ref | \`${KSU_REF_FINAL}\`（${KSU_RESOLVE_MODE}） |"
+    echo "| KernelSU ref | \`${KSU_REF_FINAL}\` |"
     echo "| susfs | \`${SUSFS_REPO}\` @ \`${SUSFS_REF_FINAL}\` |"
     echo "| GKI | ${GKI_KERNEL_TAG}（4K） |"
     echo "| LTO / jobs | ${LTO:-thin} / ${BUILD_JOBS:-auto} |"
