@@ -1,6 +1,7 @@
-# REDMI K90 (annibale) — AOSP GKI 6.6.77 + 官方 KernelSU + SUSFS
+# REDMI K90 (annibale) — AOSP GKI 6.6.77 + 官方 KernelSU + SUSFS + Droidspaces
 #
-# 顺序与 BUILD-K90-GKI.md 第 3.2 节一致：00→01→02→03→04→05。不要编 16K。
+# 流水线全部由 scripts/build.sh 驱动：plan → sync → kernelsu → susfs → config → build → pack。
+# 不要编 16K。
 # 标准 GitHub-hosted runner（约 4 核 / 16GB）用 BUILD_JOBS=3、LTO=thin，和手册一致。
 # 磁盘：endersonmenezes/free-disk-space@v3（已验证清完约 55G）。
 # 不要用 maximize-build-space：这台镜像没有独立 /mnt，LVM 会把根分区吃光。
@@ -45,6 +46,7 @@ on:
     paths:
       - "scripts/**"
       - "configs/**"
+      - "packaging/**"
       - ".github/workflows/build-gki.yml"
       - ".github/actions/**"
 
@@ -62,8 +64,18 @@ env:
   EXPECTED_UNAME: 6.6.77-android15-8-g4a507830d890-4k
 
 jobs:
+  lint:
+    name: lint scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout seed
+        uses: actions/checkout@v4
+      - name: Shell and Python syntax checks
+        run: bash scripts/lint.sh
+
   build:
     name: aosp-release 4K
+    needs: lint
     runs-on: ${{ github.event.inputs.runner || 'ubuntu-22.04' }}
     timeout-minutes: 360
     env:
@@ -81,36 +93,28 @@ jobs:
         with:
           free_disk: ${{ startsWith(github.event.inputs.runner || 'ubuntu-22.04', 'ubuntu-') }}
 
-      # 构建计划预览：sync 之前解析最终版本并写进 Step Summary，
-      # 让"这次会编什么"在 1 分钟内可见，版本错误早失败。
+      # 构建计划预览：sync 之前解析最终版本并写进 Step Summary / GITHUB_ENV，
+      # 后续步骤直接复用 out/build.env，避免两次解析间上游漂移。
       - name: Build plan (preview)
-        run: |
-          bash scripts/resolve-versions.sh --env-file version.env
-          . ./version.env
-          {
-            echo "### 构建计划"
-            echo "| 组件 | 值 |"
-            echo "|---|---|"
-            echo "| KernelSU ref | \`${KSU_REF_FINAL}\`（${KSU_RESOLVE_MODE}） |"
-            echo "| susfs commit | \`${SUSFS_COMMIT:-HEAD}\` |"
-            echo "| GKI | ${GKI_KERNEL_TAG} @ ${GKI_KERNEL_TAG##*_}（4K） |"
-            echo "| LTO / jobs | ${LTO} / ${BUILD_JOBS} |"
-          } >> "${GITHUB_STEP_SUMMARY}"
+        run: scripts/build.sh plan --github-summary
 
-      - name: Sync AOSP GKI (01)
-        run: bash scripts/01-sync-aosp-gki.sh
+      - name: Sync AOSP GKI
+        run: scripts/build.sh sync
 
-      - name: Apply KernelSU + SUSFS (02)
-        run: bash scripts/02-apply-kernelsu.sh
+      - name: Apply KernelSU
+        run: scripts/build.sh kernelsu
 
-      - name: Apply ShirkNeko defaults (03)
-        run: bash scripts/03-apply-shirkneko-defaults.sh
+      - name: Apply SUSFS
+        run: scripts/build.sh susfs
 
-      - name: Build GKI (04)
-        run: bash scripts/04-build-gki.sh
+      - name: Configure and tune GKI
+        run: scripts/build.sh config
 
-      - name: Pack AnyKernel3 (05)
-        run: bash scripts/05-pack-anykernel.sh
+      - name: Build GKI
+        run: scripts/build.sh build
+
+      - name: Pack AnyKernel3
+        run: scripts/build.sh pack
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -137,7 +141,7 @@ jobs:
           generate_release_notes: true
           body: |
             REDMI K90 (`annibale`) AOSP GKI **${{ env.EXPECTED_UNAME }}**
-            + 内置官方 KernelSU（tiann `${{ env.KSU_TAG }}`）+ SUSFS + `RFKILL=y`。
+            + 内置官方 KernelSU（tiann `${{ env.KSU_TAG }}`）+ SUSFS + Droidspaces 容器配置 + `RFKILL=y`。
 
             优先临时启动（已验证路径）：
 

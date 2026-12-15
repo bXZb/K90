@@ -24,7 +24,7 @@ runs:
         remove_dotnet: true
         remove_haskell: true
         remove_tool_cache: true
-        # 这台机只有 8G 内存 + 3G 自带 swap，thin LTO 不能再卸 swap。
+        # thin LTO 依赖 runner 自带 swap，不能卸。
         remove_swap: false
         remove_packages: "azure-cli google-cloud-cli microsoft-edge-stable google-chrome-stable firefox postgresql* temurin-* *llvm* mysql* dotnet-sdk-*"
         remove_packages_one_command: true
@@ -47,7 +47,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        sudo bash scripts/00-install-deps.sh
+        sudo bash scripts/build.sh deps
         git config --global user.name "gki-builder"
         git config --global user.email "gki-builder@localhost"
         git config --global color.ui false

@@ -1,44 +1,10 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VARIANT="${AOSP_VARIANT:-aosp-release}"
-CHANNEL="${AK3_CHANNEL:-REL}"
-DIST="${AOSP_DIST:-${ROOT}/out/${VARIANT}}"
-AK_DIR="${ROOT}/third_party/AnyKernel3"
-STAGE="${ROOT}/out/ak3-${VARIANT}"
-
-KVER="$(awk '/^VERSION =/{v=$3} /^PATCHLEVEL =/{p=$3} /^SUBLEVEL =/{s=$3} END{print v"."p"."s}' \
-  "${ROOT}/gki/common/Makefile")"
-# shellcheck source=lib/ksu_zip_prefix.sh
-. "${ROOT}/scripts/lib/ksu_zip_prefix.sh"
-ZIP_PREFIX="$(ksu_zip_prefix)"
-VER="${KVER}+$(ksu_kernel_ver_extra)+${CHANNEL}"
-ZIP_NAME="${AK3_ZIP_NAME:-${ZIP_PREFIX}-annibale-aosp-${KVER}-4k-$(ksu_zip_susfs_mark)${CHANNEL}-AnyKernel3.zip}"
-KERNEL_STRING="KernelSU GKI ${VER} 4k for REDMI K90 (annibale)"
-
-# 官方 v2.2.0：WildKernels/AnyKernel3 @ gki-2.0，默认 zip 只放未压缩 Image。
-rm -rf -- "${AK_DIR}"
-git clone --depth=1 --branch gki-2.0 \
-  https://github.com/WildKernels/AnyKernel3.git "${AK_DIR}"
-
-rm -rf -- "${STAGE}"
-mkdir -p -- "${STAGE}"
-rsync -a --exclude='.git' --exclude='*.zip' "${AK_DIR}/" "${STAGE}/"
-rm -f -- "${STAGE}"/Image* "${STAGE}"/*.zip "${STAGE}/banner"
-cp -f -- "${DIST}/Image" "${STAGE}/Image"
-
-# 官方 anykernel.sh 骨架 + LKM su 下用 sysfs 解析 boot 绝对路径。
-# 必须在 source ak3-core.sh 之前设好 block=：setup_ak 在 source 末尾就会跑。
-# 只认 boot / boot_a / boot_b，DEVNAME 只允许简单块名，避免写到错误分区。
-cat > "${STAGE}/anykernel.sh" <<'EOF'
 ### AnyKernel3 Ramdisk Mod Script
 ## osm0sis @ xda-developers
 
 ### AnyKernel setup
 # global properties
 properties() { '
-kernel.string=KERNEL_STRING_PLACEHOLDER
+kernel.string=@KERNEL_STRING@
 do.devicecheck=0
 do.modules=0
 do.systemless=0
@@ -219,17 +185,3 @@ if [ -f "$SPLITIMG/ramdisk.cpio" ]; then
 else
   flash_boot
 fi
-EOF
-
-python3 -c '
-import pathlib, sys
-p = pathlib.Path(sys.argv[1])
-p.write_text(p.read_text(encoding="utf-8").replace("KERNEL_STRING_PLACEHOLDER", sys.argv[2], 1), encoding="utf-8")
-' "${STAGE}/anykernel.sh" "${KERNEL_STRING}"
-
-(
-  cd "${STAGE}"
-  rm -f -- "${ROOT}/out/${ZIP_NAME}"
-  zip -r9 "${ROOT}/out/${ZIP_NAME}" . -x '*.git*'
-)
-echo "packed ${ROOT}/out/${ZIP_NAME}"
